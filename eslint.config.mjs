@@ -5,6 +5,7 @@ const eslintConfig = [
     ignores: [
       ".next/**",
       ".open-next/**",
+      ".cloudflare/**",
       ".wrangler/**",
       "node_modules/**",
       "dist/**",

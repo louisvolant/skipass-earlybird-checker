@@ -44,7 +44,7 @@ describe('Cloudflare Observability and Wrangler configuration', () => {
     const config = parseJsonc(content);
 
     assert.strictEqual(config.name, 'skipass-earlybird-checker');
-    assert.strictEqual(config.main, 'worker.ts');
+    assert.strictEqual(config.main, 'src/server/worker.ts');
     assert.strictEqual(config.keep_vars, true);
     assert.ok(Array.isArray(config.compatibility_flags));
     assert.ok(config.compatibility_flags.includes('nodejs_compat'));
