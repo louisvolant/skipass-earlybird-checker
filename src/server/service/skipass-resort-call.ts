@@ -58,7 +58,7 @@ async function performCheckForConfig(
     throw new Error('Check aborted: client disconnected');
   }
   const { target_date: dateToCheck, target_label: searchTerm } = config;
-  const targetUrl = config.target_url?.trim() || searchUrl;
+  const targetUrl = config.target_url?.trim() || process.env.BASE_SKI_RESORT_URL_SHOP || searchUrl;
   if (!targetUrl) {
     throw new Error('No target URL configured for checker config');
   }

@@ -1,8 +1,10 @@
 // src/server/db/d1.ts
-// Cloudflare D1 database client abstraction with in-memory test harness fallback.
+// Cloudflare D1 database client abstraction with AsyncLocalStorage request scoping
+// and an in-memory SQLite fallback for Node.js unit tests.
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
 
 const req = createRequire(import.meta.url);
@@ -31,11 +33,23 @@ export interface D1Database {
   exec(query: string): Promise<{ count: number; duration: number }>;
 }
 
+const requestDbStorage = new AsyncLocalStorage<D1Database>();
 let inMemoryDb: D1Database | null = null;
 let customMockDb: D1Database | null = null;
 
 export function setMockD1Database(mock: D1Database | null): void {
   customMockDb = mock;
+}
+
+/**
+ * Scope an async operation to a specific D1Database binding (typically `env.DB`
+ * from a Cloudflare Worker fetch or scheduled event).
+ */
+export function runWithDatabase<T>(db: D1Database | undefined, fn: () => Promise<T>): Promise<T> {
+  if (!db) {
+    return fn();
+  }
+  return requestDbStorage.run(db, fn);
 }
 
 export function createInMemoryD1Database(): D1Database {
@@ -118,26 +132,12 @@ export function getDatabase(): D1Database {
     return customMockDb;
   }
 
-  // 1. Direct Cloudflare global context check
-  const cfGlobal = (globalThis as Record<string | symbol, unknown>)[Symbol.for('__cloudflare-context__')] as
-    | { env?: { DB?: D1Database } }
-    | undefined;
-  if (cfGlobal?.env?.DB) {
-    return cfGlobal.env.DB;
+  const scopedDb = requestDbStorage.getStore();
+  if (scopedDb) {
+    return scopedDb;
   }
 
-  // 2. Try to get Cloudflare context from OpenNext runtime
-  try {
-    const { getCloudflareContext } = req('@opennextjs/cloudflare');
-    const ctx = getCloudflareContext();
-    if (ctx?.env?.DB) {
-      return ctx.env.DB as D1Database;
-    }
-  } catch {
-    // getCloudflareContext is not available outside request context (e.g. test runner)
-  }
-
-  // 3. Fallback to in-memory SQLite database for Node test runner / local environment
+  // Fallback to in-memory SQLite database for Node test runner / local unit tests
   if (!inMemoryDb) {
     inMemoryDb = createInMemoryD1Database();
   }

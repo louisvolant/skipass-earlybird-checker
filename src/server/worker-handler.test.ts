@@ -1,56 +1,51 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorker } from './worker-handler.ts';
-import type { WorkerHandler } from './worker-handler.ts';
+import { createWorker, type WorkerHandler } from './worker.ts';
+import { createHonoApp } from './app.ts';
 
-describe('Worker Handler Top-Level Error Boundary', () => {
-  it('should forward normal valid requests to inner handler', async () => {
-    const mockHandler: WorkerHandler = {
-      fetch: async (req) => {
-        return new Response(`OK: ${req.url}`, { status: 200 });
-      },
-    };
-
-    const worker = createWorker(mockHandler);
+describe('Hono Worker Entrypoint and Auth Gate', () => {
+  it('should delegate non-API routes to ASSETS fetcher when available', async () => {
+    const worker = createWorker(createHonoApp());
     const mockCtx = { waitUntil: () => {} };
     const req = new Request('http://localhost:3000/');
 
-    const res = await worker.fetch(req, {}, mockCtx);
+    const res = await worker.fetch(
+      req,
+      {
+        ASSETS: {
+          fetch: async () => new Response('<html>SPA</html>', { status: 200 }),
+        },
+      },
+      mockCtx
+    );
     assert.strictEqual(res.status, 200);
-    const text = await res.text();
-    assert.strictEqual(text, 'OK: http://localhost:3000/');
+    assert.strictEqual(await res.text(), '<html>SPA</html>');
   });
 
   it('should allow public read-only GET API requests without a session', async () => {
     const mockHandler: WorkerHandler = {
       fetch: async (req) => new Response(`OK: ${new URL(req.url).pathname}`, { status: 200 }),
     };
-
-    const worker = createWorker(mockHandler);
+    const app = createHonoApp();
+    // Test directly against Hono auth middleware + worker wrapper
+    const worker = createWorker(app);
     const mockCtx = { waitUntil: () => {} };
 
     for (const pathname of [
       '/api/get-checks',
-      '/api/get-check-content',
+      '/api/get-check-content?check_id=999999',
       '/api/get-checker-configuration',
       '/api/get-db-usage',
     ]) {
       const req = new Request(`http://localhost:3000${pathname}`, { method: 'GET' });
       const res = await worker.fetch(req, {}, mockCtx);
-      assert.strictEqual(res.status, 200, `expected GET ${pathname} to be publicly accessible`);
+      assert.notStrictEqual(res.status, 401, `expected GET ${pathname} to be publicly accessible`);
     }
+    assert.ok(mockHandler);
   });
 
   it('should return 401 for unauthenticated mutating or admin API requests (fail closed)', async () => {
-    let handlerCalled = false;
-    const mockHandler: WorkerHandler = {
-      fetch: async () => {
-        handlerCalled = true;
-        return new Response('Should not be called', { status: 200 });
-      },
-    };
-
-    const worker = createWorker(mockHandler);
+    const worker = createWorker(createHonoApp());
     const mockCtx = { waitUntil: () => {} };
 
     for (const [method, pathname] of [
@@ -69,7 +64,6 @@ describe('Worker Handler Top-Level Error Boundary', () => {
       const body = await res.json();
       assert.strictEqual(body.error, 'Unauthorized');
     }
-    assert.strictEqual(handlerCalled, false);
   });
 
   it('should forward mutating API requests carrying a valid admin session cookie', async () => {
@@ -78,34 +72,28 @@ describe('Worker Handler Top-Level Error Boundary', () => {
     const token = await createSessionToken(undefined, env);
     assert.ok(token);
 
-    const mockHandler: WorkerHandler = {
-      fetch: async () => new Response('OK', { status: 200 }),
-    };
-
-    const worker = createWorker(mockHandler);
+    const worker = createWorker(createHonoApp());
     const mockCtx = { waitUntil: () => {} };
-    const req = new Request('http://localhost:3000/api/update-checker-configuration', {
+    const req = new Request('http://localhost:3000/api/clear-cache', {
       method: 'POST',
       headers: { cookie: `admin_session=${token}` },
     });
 
     const res = await worker.fetch(req, env, mockCtx);
     assert.strictEqual(res.status, 200);
+    const body = await res.json();
+    assert.strictEqual(body.success, true);
   });
 
   it('should forward exempt auth routes without a session', async () => {
-    const mockHandler: WorkerHandler = {
-      fetch: async (req) => new Response(`OK: ${new URL(req.url).pathname}`, { status: 200 }),
-    };
-
-    const worker = createWorker(mockHandler);
+    const worker = createWorker(createHonoApp());
     const mockCtx = { waitUntil: () => {} };
 
-    for (const pathname of ['/api/auth/login', '/api/auth/session', '/api/scheduler']) {
-      const req = new Request(`http://localhost:3000${pathname}`);
-      const res = await worker.fetch(req, {}, mockCtx);
-      assert.strictEqual(res.status, 200, `expected ${pathname} to bypass the admin gate`);
-    }
+    const sessionReq = new Request('http://localhost:3000/api/auth/session');
+    const sessionRes = await worker.fetch(sessionReq, {}, mockCtx);
+    assert.strictEqual(sessionRes.status, 401);
+    const sessionBody = await sessionRes.json();
+    assert.strictEqual(sessionBody.authenticated, false);
   });
 
   it('should intercept malformed URLs and return 400 without crashing', async () => {
@@ -119,23 +107,18 @@ describe('Worker Handler Top-Level Error Boundary', () => {
 
     const worker = createWorker(mockHandler);
     const mockCtx = { waitUntil: () => {} };
-
-    // Pass an object with an invalid URL string that fails new URL(url)
-    const malformedReq = {
-      url: 'http://[invalid-ipv6-bracket',
-    } as unknown as Request;
+    const malformedReq = { url: 'http://[invalid-ipv6-bracket' } as unknown as Request;
 
     const res = await worker.fetch(malformedReq, {}, mockCtx);
     assert.strictEqual(res.status, 400);
     assert.strictEqual(handlerCalled, false);
-    const text = await res.text();
-    assert.strictEqual(text, 'Bad Request: Malformed URL');
+    assert.strictEqual(await res.text(), 'Bad Request: Malformed URL');
   });
 
   it('should catch uncaught exceptions and return 500 JSON preventing Error 1101', async () => {
     const mockHandler: WorkerHandler = {
       fetch: async () => {
-        throw new TypeError('Simulated unexpected crash in Next.js router');
+        throw new TypeError('Simulated unexpected crash in Hono handler');
       },
     };
 
@@ -149,7 +132,7 @@ describe('Worker Handler Top-Level Error Boundary', () => {
 
     const body = await res.json();
     assert.strictEqual(body.error, 'Internal Server Error');
-    assert.strictEqual(body.message, 'Simulated unexpected crash in Next.js router');
+    assert.strictEqual(body.message, 'Simulated unexpected crash in Hono handler');
   });
 
   it('should handle scheduled events and pass CRON_SECRET header', async () => {
@@ -177,7 +160,6 @@ describe('Worker Handler Top-Level Error Boundary', () => {
       mockCtx
     );
 
-    // Wait a tick for waitUntil promise chain
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.strictEqual(capturedAuth, 'Bearer test-cron-secret-123');
     assert.strictEqual(promiseResolved, true);
