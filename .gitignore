@@ -15,12 +15,10 @@
 # testing
 /coverage
 
-# next.js
-/.next/
-/out/
-
 # production
 /build
+dist/
+.cache/
 
 # misc
 .DS_Store
@@ -37,23 +35,11 @@ yarn-error.log*
 .env.local
 !.env.example
 
-# vercel
-.vercel
-
 # typescript
 *.tsbuildinfo
-next-env.d.ts
-
-# Ignorer les dossiers techniques de Node.js, React, Next.js, Express.js, etc.
-node_modules/
-.next/
-dist/
-build/
-.cache/
 
 # Cloudflare
 .cloudflare/
-.open-next/
 .wrangler/
 .dev.vars
 cloudflare-env.d.ts

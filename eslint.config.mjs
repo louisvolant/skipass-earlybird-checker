@@ -1,23 +1,37 @@
-import nextVitals from "eslint-config-next/core-web-vitals";
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+import reactHooks from 'eslint-plugin-react-hooks';
 
 const eslintConfig = [
   {
     ignores: [
-      ".next/**",
-      ".open-next/**",
-      ".cloudflare/**",
-      ".wrangler/**",
-      "node_modules/**",
-      "dist/**",
-      "public/**",
-      "cloudflare-env.d.ts",
+      '.cloudflare/**',
+      '.wrangler/**',
+      'node_modules/**',
+      'dist/**',
+      'public/**',
+      'cloudflare-env.d.ts',
     ],
   },
-  ...nextVitals,
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
   {
+    plugins: {
+      'react-hooks': reactHooks,
+    },
     rules: {
+      ...reactHooks.configs.recommended.rules,
       // Data-fetching on mount is a valid pattern; this rule is too strict here.
-      "react-hooks/set-state-in-effect": "off",
+      'react-hooks/set-state-in-effect': 'off',
+    },
+  },
+  {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+      },
     },
   },
 ];

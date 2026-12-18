@@ -2,27 +2,28 @@
 
 A web application for monitoring ski resort websites and checking for early bird ski pass deals.
 
-Built with **Next.js 16 (App Router)** and ready to deploy on **Cloudflare Workers** using [@opennextjs/cloudflare](https://opennext.js.org/cloudflare) and [Wrangler](https://developers.cloudflare.com/workers/wrangler/).
+Built with **Vite 8**, **React 19**, and **Hono**, running natively on **Cloudflare Workers** with [Cloudflare D1](https://developers.cloudflare.com/d1/), [@cloudflare/vite-plugin](https://developers.cloudflare.com/workers/vite-plugin/), and [Wrangler](https://developers.cloudflare.com/workers/wrangler/).
 
 ## Project Structure
 
 ```
-├── src/app/          Next.js App Router pages (public `/`, protected `/admin`) and API route handlers (`/api/*`)
-├── src/server/       Server-only logic (D1 database client, Mailjet, crawler service)
-├── src/lib/          Client API client and TypeScript interfaces
-├── public/           Static assets and Cloudflare cache headers (_headers)
-├── open-next.config.ts OpenNext Cloudflare adapter configuration
-├── wrangler.jsonc    Cloudflare Workers configuration (crons, assets, keep_vars, observability)
-├── worker.ts         Cloudflare Worker entrypoint with OpenNext handler & cron support
+├── index.html          Vite SPA entry HTML
+├── vite.config.ts      Vite 8 + React + Tailwind v4 + Cloudflare Vite plugin configuration
+├── cloudflare.config.ts Cloudflare Workers configuration for @cloudflare/vite-plugin
+├── wrangler.jsonc      Wrangler configuration (crons, assets, D1 binding, keep_vars, observability)
+├── src/client/         React 19 SPA (pages /, /admin, components, Tailwind/daisyUI styles)
+├── src/server/         Hono API routes, Worker entrypoint (worker.ts), D1 client, Mailjet, crawler
+├── src/lib/            Shared client API client, dashboard helpers, and TypeScript interfaces
+├── public/             Static assets, sitemap.xml, and Cloudflare cache headers (_headers)
 └── README.md
 ```
 
-The app is a single Next.js project. The checker crawler logic, Cloudflare D1 persistence, Mailjet notifications, web dashboard, and the daily scheduled cron all run inside the same deployment — there is no separate backend server required.
+The app is a unified Vite + Hono project. The React SPA is served via Cloudflare Workers Static Assets (`single-page-application` fallback), while the Hono API backend, checker crawler logic, Cloudflare D1 persistence, Mailjet notifications, and daily scheduled cron all run inside the same Worker — there is no separate backend server or adapter required.
 
 ## Features
 
-- **Scheduled Checks**: Automated ski resort queries running daily at 07:00 UTC (via Cloudflare Workers Cron Triggers or Vercel Crons)
-- **Public Read-Only Dashboard & Protected Admin APIs**: The public dashboard can read check history, database usage, and masked read-only configurations without signing in, while all mutating endpoints (`/api/update-checker-configuration`, `/api/delete-check-content`, `/api/force-check`, `/api/clear-cache`) require an HMAC-signed HttpOnly admin session cookie enforced at the Cloudflare Worker entrypoint (fail closed)
+- **Scheduled Checks**: Automated ski resort queries running daily at 07:00 UTC via Cloudflare Workers Cron Triggers
+- **Public Read-Only Dashboard & Protected Admin APIs**: The public dashboard can read check history, database usage, and masked read-only configurations without signing in, while all mutating endpoints (`/api/update-checker-configuration`, `/api/create-checker-configuration`, `/api/delete-checker-configuration`, `/api/delete-check-content`, `/api/force-check`, `/api/clear-cache`) require an HMAC-signed HttpOnly admin session cookie enforced by Hono middleware at the Cloudflare Worker entrypoint (fail closed)
 - **Customizable Search Parameters & Multi-Site URLs**: Configurable target site URLs, dates, and search labels stored in Cloudflare D1 (with fallback to `BASE_SKI_RESORT_URL_SHOP`)
 - **Protected Admin & Configuration Page (`/admin`)**: Dedicated password-protected management screen to add new site URLs to monitor, edit or delete configurations, trigger manual checks (`Force Check`), clear caches, and moderate check history
 - **Email Alerts**: Mailjet notifications when an early bird pass becomes available
@@ -31,24 +32,23 @@ The app is a single Next.js project. The checker crawler logic, Cloudflare D1 pe
 - **Cloudflare D1 Database & SQLite Migrations**: Serverless SQLite persistence running natively on Cloudflare edge via D1 (`skipass-earlybird-checker-d1`) with automated schema migrations
 - **Database Usage Display & Private Response Caching**: Real-time database size and object count monitoring with in-memory TTL caching and private `Cache-Control` response headers (customer data is never stored in shared or Cloudflare edge caches, where session authorization would not be re-evaluated)
 - **Cloudflare Observability**: Built-in Workers observability with invocation logs tracking execution status and durations
-- **Resilient Worker Entrypoint & Crash Prevention**: Top-level error boundary and early URL validation in the Cloudflare Worker entrypoint preventing uncaught exceptions (Error 1101) from scanner probes or runtime crashes
-- **Next.js App Router Error Boundaries**: Custom `error.tsx` and `global-error.tsx` fallback boundaries providing graceful error recovery UI and preventing rendering exceptions from bubbling to the server runtime
+- **Resilient Worker Entrypoint & Crash Prevention**: Top-level error boundary and early URL validation in `src/server/worker.ts` preventing uncaught exceptions (Error 1101) from scanner probes or runtime crashes
+- **React Client Error Boundary**: Custom `ErrorBoundary` component providing graceful error recovery UI in the SPA
 - **Client Disconnect & Abort Signal Handling**: Early termination and cancellation via `request.signal` (returning HTTP 499) across API routes and resort crawler requests to abort redundant worker CPU processing when clients close connections
 - **Optimized Edge Performance & HTTP Caching**: Native Cloudflare D1 SQL queries, bounded limits, and sanitized HTML payload capping combined with private `Cache-Control` response headers across API routes to minimize V8 isolate cold starts, CPU compute time, and serialization overhead
 - **Footer Navigation & Portfolio Links**: Compact footer with links to the author's Personal Page (`https://www.louisvolant.com`) and Portfolio (`https://www.louisvolant.com/portfolio`) alongside theme switching
 
 ## Tech Stack
 
-- **Tech Stack**: Next.js 16 (App Router, Turbopack)
-- **Deployment Platform**: Cloudflare Workers (via `@opennextjs/cloudflare` 1.20+ + `wrangler` 4.156+)
-- **Frontend**: React 19.3, Tailwind CSS 4.3, daisyUI 5.7
+- **Bundler & Dev Server**: Vite 8 (`@cloudflare/vite-plugin` + `@vitejs/plugin-react`)
+- **Deployment Platform**: Cloudflare Workers (`workerd` + Workers Static Assets + `wrangler` 4.156+)
+- **Frontend**: React 19.3, Wouter 3.13, Tailwind CSS 4.3, daisyUI 5.7
 - **Backend / Services**:
-  - Next.js Route Handlers (`/app/api/.../route.ts`)
-  - Cloudflare D1 (native edge SQLite with zero connection overhead and in-memory test runner harness)
+  - Hono 5 (`src/server/app.ts` & `src/server/routes/*`)
+  - Cloudflare D1 (native edge SQLite with `AsyncLocalStorage` request scoping and in-memory `node:sqlite` test harness)
   - HTTP requests via Axios 1.21
   - Mailjet Email API (`node-mailjet`)
   - HTML parsing via `htmlparser2` 12
-  - Analytics via `@vercel/speed-insights` 2
 - **TypeScript**: TypeScript 6.0+
 
 ---
@@ -105,33 +105,31 @@ When deploying to Cloudflare Workers:
 
 ## Local Development
 
-### 1. Standard Next.js Development Server
+### 1. Vite + Cloudflare Workers Local Dev Server
 
-Run the development server locally:
+Run the development server locally (runs both the React SPA with HMR and the Hono Worker inside `workerd` with local D1):
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to access the public read-only dashboard, and [http://localhost:3000/admin](http://localhost:3000/admin) to manage configurations and site URLs. Backend API route handlers in `src/app/api/*` are active and reload automatically.
+Open [http://localhost:5173](http://localhost:5173) to access the public read-only dashboard, and [http://localhost:5173/admin](http://localhost:5173/admin) to manage configurations and site URLs.
 
-### 2. Local Cloudflare Workers Preview
+### 2. Local Production Preview
 
-To test the application in the exact Cloudflare `workerd` runtime locally before deploying:
+To preview the production bundle locally:
 
 ```bash
-npm run preview
+npm run build && npm run preview
 ```
-
-This compiles the Next.js app with OpenNext and launches the local Wrangler development server.
 
 ---
 
 ## API Endpoints
 
-All backend routes follow Next.js App Router conventions in `src/app/api/.../route.ts`:
+All backend routes are served by Hono (`src/server/app.ts` and `src/server/routes/*`):
 
-> **Authentication**: Read-only `GET` endpoints serving the public dashboard (`/api/get-checks`, `/api/get-check-content`, `/api/get-checker-configuration` with masked customer PII, `/api/get-db-usage`) are publicly accessible. All mutating and admin endpoints require a valid admin session cookie, enforced in `worker.ts` before requests reach Next.js (fail closed). `/api/auth/*` manage authentication themselves and `/api/scheduler` protects itself with `CRON_SECRET`.
+> **Authentication**: Read-only `GET` endpoints serving the public dashboard (`/api/get-checks`, `/api/get-check-content`, `/api/get-checker-configuration` with masked customer PII, `/api/get-db-usage`) are publicly accessible. All mutating and admin endpoints require a valid admin session cookie, enforced in `src/server/app.ts` (fail closed). `/api/auth/*` manage authentication themselves and `/api/scheduler` protects itself with `CRON_SECRET`.
 
 | Method | Endpoint | Access | Description | Cache-Control |
 |---|---|---|---|---|
@@ -167,7 +165,7 @@ All mutating `/api/*` routes and admin configuration changes are protected by an
 
 ## Cloudflare Workers Deployment
 
-### Automated Deployment with OpenNext & Wrangler
+### Automated Deployment with Vite & Wrangler
 
 1. Authenticate with Cloudflare:
 
@@ -186,9 +184,8 @@ All mutating `/api/*` routes and admin configuration changes are protected by an
    ```
 
    This executes:
-   - `next build` (Next.js production build)
-   - `opennextjs-cloudflare build` (transforms build output into `.open-next/worker.js` and assets)
-   - `opennextjs-cloudflare deploy --keep-vars` (deploys to Cloudflare Workers while preserving Dashboard variables)
+   - `vite build` (bundles the Hono Worker and React SPA assets into `.cloudflare/output/v1/workers/default/`)
+   - `wrangler deploy --keep-vars` (deploys to Cloudflare Workers while preserving Dashboard variables)
 
 ### Scheduled Cron Triggers
 
@@ -229,6 +226,9 @@ Cloudflare Workers Observability is configured in `wrangler.jsonc`:
 Before committing or deploying, run the verification scripts:
 
 ```bash
+# TypeScript type checking
+npm run typecheck
+
 # Code linting (ESLint 9)
 npm run lint
 
@@ -238,11 +238,8 @@ npm test
 # Security vulnerability audit
 npm audit
 
-# Production build for Cloudflare Workers (runs Next.js + OpenNext adapter)
+# Production build for Cloudflare Workers (Vite 8 + @cloudflare/vite-plugin)
 npm run build
-
-# Next.js-only standalone build
-npm run build:next
 
 # Dry run deployment verification
 npx wrangler deploy --dry-run
@@ -287,17 +284,15 @@ The script extracts all documents, generates optimized SQLite inserts, executes 
 
 ### Security & Dependency Overrides
 
-The repository uses npm package `overrides` in `package.json` to secure transitive dependencies (such as `glob` and `minimatch`) without breaking Cloudflare OpenNext adapter compatibility, achieving 0 vulnerabilities in `npm audit`.
+The repository maintains clean, audited dependencies for Vite 8, React 19, Hono, and Cloudflare Workers.
 
 > **Cookie hygiene**: the resort session cookies used to be hardcoded in the crawler source. They have been removed and must be provided via the `SKI_RESORT_COOKIE` environment variable instead. A session identifier that was ever committed to source control must be considered compromised: **revoke it on the resort website** and use a fresh one. To scrub it from the Git history, run `npx git-filter-repo --replace-text <(echo '_rtopia_session_id=pKoDOrCTABGbEcq7aSlO0K8ZDTABGbEcq7a==>REMOVED')` before making the repository public.
 
 > **TLS enforcement**: the crawler always performs HTTPS requests with certificate verification enabled (`rejectUnauthorized` is never disabled). A man-in-the-middle must not be able to inject forged content into the stored check history.
 
-> **Payload validation & email escaping**: every field sent to `POST /api/update-checker-configuration` is validated server-side (email format, `YYYY-MM-DD` dates, bounded text lengths, strict booleans) before it reaches the database, and all values interpolated into alert emails are HTML-escaped — preventing email body injection and silent redirection of customer alerts to arbitrary addresses. Mailjet API payloads (containing recipient PII) are never written to logs.
+> **Payload validation & email escaping**: every field sent to `POST /api/create-checker-configuration` and `POST /api/update-checker-configuration` is validated server-side (email format, `http`/`https` site URLs, `YYYY-MM-DD` dates, bounded text lengths, strict booleans) before it reaches the database, and all values interpolated into alert emails are HTML-escaped — preventing email body injection and silent redirection of customer alerts to arbitrary addresses. Mailjet API payloads (containing recipient PII) are never written to logs.
 
 > **Private response caching**: API responses containing customer data use `Cache-Control: private` so they stay in the end user's browser cache only. Shared proxies and the Cloudflare edge cache never store them, since cached responses would be served without re-evaluating the admin session.
-
-> **Next.js security upgrades**: Next.js is kept on the latest patched release (`16.4.6+`) because `16.2.0–16.4.4` is affected by two information disclosure advisories ([GHSA-mfr8-8qww-v76h](https://github.com/advisories/GHSA-mfr8-8qww-v76h) and [GHSA-vc7v-qv4w-wrv8](https://github.com/advisories/GHSA-vc7v-qv4w-wrv8), cached root param leaks via `use cache` / `unstable_cache()`). After any dependency change, run `npm audit` and `npm run build` to confirm the runtime stays clean.
 
 ---
 

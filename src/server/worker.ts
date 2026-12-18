@@ -7,13 +7,18 @@ import { app, syncWorkerEnv, type WorkerBindings } from './app.ts';
 export interface ExecutionContext {
   waitUntil(promise: Promise<unknown>): void;
   passThroughOnException?(): void;
+  props?: unknown;
 }
 
 export interface WorkerHandler {
-  fetch(request: Request, env: WorkerBindings, ctx: ExecutionContext): Promise<Response>;
+  fetch(request: Request, env: WorkerBindings, ctx: ExecutionContext): Response | Promise<Response>;
 }
 
-export function createWorker(handler: WorkerHandler = app) {
+const defaultHandler: WorkerHandler = {
+  fetch: (request, env, ctx) => app.fetch(request, env, ctx as never),
+};
+
+export function createWorker(handler: WorkerHandler = defaultHandler) {
   return {
     async fetch(request: Request, env: WorkerBindings, ctx: ExecutionContext): Promise<Response> {
       try {

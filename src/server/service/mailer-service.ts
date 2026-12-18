@@ -55,7 +55,7 @@ export async function sendMail(checkResults: CheckResult[]) {
       return { status: 'skipped', messagesSent: 0 };
     }
 
-    const result = await getMailjet().post('send', { version: 'v3.1' }).request({ Messages: messages });
+    await getMailjet().post('send', { version: 'v3.1' }).request({ Messages: messages });
 
     // Log only the outcome, never the API payload: recipient addresses are
     // customer PII and Workers observability persists console output.

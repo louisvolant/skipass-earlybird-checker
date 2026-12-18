@@ -48,15 +48,20 @@ describe('Cloudflare Observability and Wrangler configuration', () => {
     assert.strictEqual(config.keep_vars, true);
     assert.ok(Array.isArray(config.compatibility_flags));
     assert.ok(config.compatibility_flags.includes('nodejs_compat'));
+    assert.ok(fs.existsSync(path.resolve(process.cwd(), 'cloudflare.config.ts')));
   });
 
-  it('should define compatible Cloudflare dependencies in package.json', () => {
-    // Verify required deployment dependencies exist and are valid objects
+  it('should define Vite 8, Hono, and Cloudflare dependencies in package.json without Next.js/OpenNext', () => {
     const pkgPath = path.resolve(process.cwd(), 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 
-    assert.ok(pkg.devDependencies['@opennextjs/cloudflare'], '@opennextjs/cloudflare should be declared');
+    assert.ok(pkg.dependencies.hono, 'hono dependency should exist');
+    assert.ok(pkg.dependencies.wouter, 'wouter dependency should exist');
+    assert.ok(pkg.devDependencies.vite.startsWith('^8.'), 'vite should be on 8.x');
+    assert.ok(pkg.devDependencies['@cloudflare/vite-plugin'], '@cloudflare/vite-plugin should be declared');
     assert.ok(pkg.devDependencies['wrangler'], 'wrangler should be declared');
+    assert.strictEqual(pkg.dependencies.next, undefined, 'next dependency should be removed');
+    assert.strictEqual(pkg.devDependencies['@opennextjs/cloudflare'], undefined, '@opennextjs/cloudflare should be removed');
   });
 
   it('should declare updated minor/patch versions for core libraries', () => {
@@ -67,7 +72,6 @@ describe('Cloudflare Observability and Wrangler configuration', () => {
     assert.ok(pkg.dependencies.axios, 'axios dependency should exist');
     assert.strictEqual(pkg.dependencies.mongoose, undefined, 'obsolete mongoose dependency should be removed');
     assert.ok(pkg.dependencies.react, 'react dependency should exist');
-    assert.ok(pkg.dependencies['@vercel/speed-insights'], '@vercel/speed-insights should exist');
     assert.ok(pkg.devDependencies.tailwindcss, 'tailwindcss devDependency should exist');
     assert.ok(pkg.devDependencies.daisyui, 'daisyui devDependency should exist');
     assert.strictEqual(pkg.dependencies.recharts, undefined, 'unused recharts dependency should be omitted');
