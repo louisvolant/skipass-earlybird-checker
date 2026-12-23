@@ -47,7 +47,7 @@ The app is a unified Vite + Hono project. The React SPA is served via Cloudflare
   - Hono 5 (`src/server/app.ts` & `src/server/routes/*`)
   - Cloudflare D1 (native edge SQLite with `AsyncLocalStorage` request scoping and in-memory `node:sqlite` test harness)
   - HTTP requests via Axios 1.21
-  - Mailjet Email API (`node-mailjet`)
+  - Mailjet Email API v3.1 (native `fetch` client in `src/server/config/mailjet.ts`)
   - HTML parsing via `htmlparser2` 12
 - **TypeScript**: TypeScript 6.0+
 

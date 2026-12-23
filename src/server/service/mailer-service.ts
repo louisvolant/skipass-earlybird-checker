@@ -1,4 +1,4 @@
-import { getMailjet } from '../config/mailjet.ts';
+import { sendMailjetMessages } from '../config/mailjet.ts';
 import { escapeHtml } from '../utils/html-utils.ts';
 
 export type CheckResult = {
@@ -55,7 +55,7 @@ export async function sendMail(checkResults: CheckResult[]) {
       return { status: 'skipped', messagesSent: 0 };
     }
 
-    await getMailjet().post('send', { version: 'v3.1' }).request({ Messages: messages });
+    await sendMailjetMessages({ Messages: messages });
 
     // Log only the outcome, never the API payload: recipient addresses are
     // customer PII and Workers observability persists console output.
