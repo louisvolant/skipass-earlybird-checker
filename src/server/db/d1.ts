@@ -7,8 +7,6 @@ import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
 
-const req = createRequire(import.meta.url);
-
 export interface D1Result<T = unknown> {
   results: T[];
   success: boolean;
@@ -53,6 +51,9 @@ export function runWithDatabase<T>(db: D1Database | undefined, fn: () => Promise
 }
 
 export function createInMemoryD1Database(): D1Database {
+  // Initialize lazily so module evaluation never invokes createRequire(import.meta.url)
+  // in Cloudflare Workers (workerd), where import.meta.url is undefined.
+  const req = createRequire(import.meta.url);
   const { DatabaseSync } = req('node:sqlite');
   const sqlite = new DatabaseSync(':memory:');
 

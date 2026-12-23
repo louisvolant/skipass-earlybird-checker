@@ -1,5 +1,7 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   getDatabase,
   resetInMemoryD1Database,
@@ -105,5 +107,14 @@ describe('Cloudflare D1 Database Abstraction & In-Memory Test Harness', () => {
     const res = await db.prepare('SELECT 1').first();
     assert.strictEqual(customCalled, true);
     assert.deepStrictEqual(res, { custom: true });
+  });
+
+  it('should not call createRequire at module top level (workerd compatibility)', () => {
+    const source = fs.readFileSync(path.join(process.cwd(), 'src/server/db/d1.ts'), 'utf8');
+    const beforeFunction = source.split('export function createInMemoryD1Database')[0];
+    assert.ok(
+      !beforeFunction.includes('createRequire('),
+      'createRequire must only be called lazily inside createInMemoryD1Database()'
+    );
   });
 });
